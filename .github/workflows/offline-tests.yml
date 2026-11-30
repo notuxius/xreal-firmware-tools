@@ -1,0 +1,26 @@
+name: Device-free firmware tool checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  self-test:
+    runs-on: windows-latest
+    env:
+      XREAL_PID: '0x0432'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install the HID library
+        run: python -m pip install -r requirements.txt
+      - name: Verify Windows device names are ignored
+        run: git check-ignore --no-index -- nul NUL xreal/nul
+      - name: Check MCU transfer plans
+        run: python -m xreal.mcu_flash --self-test
+      - name: Check DisplayPort transfer plans
+        run: python -m xreal.dp_flash --self-test

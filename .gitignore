@@ -10,3 +10,6 @@ firmware/*
 __pycache__/
 *.pyc
 .venv/
+
+# Windows device names can appear as stray files in shared checkouts.
+[Nn][Uu][Ll]
