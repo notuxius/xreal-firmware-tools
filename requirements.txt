@@ -11,5 +11,5 @@
 # named "hid", is a ctypes wrapper that needs a system libhidapi installed
 # separately. Installing both leads to confusing import errors.
 #
-# Verified with 0.15.0. No upper bound is pinned.
-hidapi
+# Verified with 0.15.0.
+hidapi==0.15.0
