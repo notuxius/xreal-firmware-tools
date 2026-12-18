@@ -1,5 +1,7 @@
 name: Device-free firmware tool checks
 on:
+  release:
+    types: [published]
   pull_request:
   push:
     branches: [main]
@@ -24,3 +26,19 @@ jobs:
         run: python -m xreal.mcu_flash --self-test
       - name: Check DisplayPort transfer plans
         run: python -m xreal.dp_flash --self-test
+      - name: Check Windows audio setup and rollback with a disposable registry key
+        shell: powershell
+        run: ./xreal/air2/tests/test_windows_audio.ps1
+      - name: Run Air 2 regressions when the private stock images are available
+        run: |
+          $required = 'firmware/air2/09.1.00.180_20240507.bin', 'firmware/air2/1140'
+          $missing = @($required | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+          if ($missing.Count) {
+            $message = "Air 2 Python tests skipped. Missing private stock firmware: $($missing -join ', ')"
+            Write-Warning $message
+            $message >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          python -m pip install unicorn==2.1.4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest discover -s xreal/air2/tests -v
