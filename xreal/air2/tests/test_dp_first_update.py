@@ -4,9 +4,10 @@ import unittest
 from unittest.mock import patch
 
 from xreal import mcu_flash
-from xreal.air2 import build_beam_cover_handoff
+from xreal.air2 import build_beam_cover_handoff, build_hub_video_retry
 
 
+@unittest.skipUnless(mcu_flash.AIR2_PRO.stock.is_file(), "requires private Air 2 stock MCU firmware")
 class UpdateTests(unittest.TestCase):
     def setUp(self):
         model = mcu_flash.AIR2_PRO
@@ -25,12 +26,15 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(info.models, {"air2pro"})
         self.check_app_retry(image, info)
 
+    @unittest.skipUnless(mcu_flash.AIR2_PRO.stock.with_name("1140").is_file(), "requires private DP 1140")
     def test_beam_audio_switching_retry_only_app_check_after_completed_transfer(self):
         stock = self.app.model.stock
         image, _ = build_beam_cover_handoff.build_pair(stock.read_bytes(), stock.with_name("1140").read_bytes())
-        info = mcu_flash.check_image(image)
-        self.assertEqual(info.models, {"air2pro"})
-        self.check_app_retry(image, info)
+        for variant in (image, build_hub_video_retry.build(image)):
+            with self.subTest(sha256=mcu_flash.air2_build.sha256(variant)):
+                info = mcu_flash.check_image(variant)
+                self.assertEqual(info.models, {"air2pro"})
+                self.check_app_retry(variant, info)
 
     def check_app_retry(self, image, info):
         model = self.app.model

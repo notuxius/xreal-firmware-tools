@@ -45,7 +45,7 @@ sys.path.insert(0, str(HERE))
 
 import hid
 from air import build_mcu as air_build
-from air2 import build_beam_cover_handoff
+from air2 import build_beam_cover_handoff, build_hub_video_retry
 from air2 import build_mcu as air2_build
 
 
@@ -157,6 +157,9 @@ KNOWN_IMAGES = {
     ),
     build_beam_cover_handoff.REVERSE_SHA256.lower(): KnownImage(
         "Air 2 Pro experimental Beam audio switching and cover handoff", frozenset({"air2pro"})
+    ),
+    build_hub_video_retry.RECONNECT_SHA256.lower(): KnownImage(
+        "Air 2 Pro experimental HVR3 reconnect v1", frozenset({"air2pro"})
     ),
 }
 
@@ -556,7 +559,8 @@ def flash(image: bytes, info: ImageInfo, initial: Connection) -> None:
         version = _read_returned_app(initial, 15.0)
     except (OSError, RuntimeError):
         if info.sha256 not in (air2_build.DP_FIRST_SHA256.lower(), air2_build.IMMEDIATE_DP_SHA256.lower(),
-                               build_beam_cover_handoff.REVERSE_SHA256.lower()):
+                               build_beam_cover_handoff.REVERSE_SHA256.lower(),
+                               build_hub_video_retry.RECONNECT_SHA256.lower()):
             raise
         print("Transfer finished. If DP audio is active, hold Brightness + for four seconds")
         print("and release to restore USB. Keep this pair connected. Waiting for APP again.")
@@ -603,6 +607,7 @@ def self_test() -> None:
     assert KNOWN_IMAGES[air2_build.DP_FIRST_SHA256.lower()].models == frozenset({"air2pro"})
     assert KNOWN_IMAGES[air2_build.IMMEDIATE_DP_SHA256.lower()].models == frozenset({"air2pro"})
     assert KNOWN_IMAGES[build_beam_cover_handoff.REVERSE_SHA256.lower()].models == frozenset({"air2pro"})
+    assert KNOWN_IMAGES[build_hub_video_retry.RECONNECT_SHA256.lower()].models == frozenset({"air2pro"})
     assert _counts(24, 153_888) == (3664, 3665)
     assert _counts(64, 151_160) == (3598, 3599)
     assert len(cmd_build(PREPARE)) == 64
