@@ -10,7 +10,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R4, UC_ARM_REG_SP,
 )
 
-from xreal.air2 import build_beam_cover_handoff, build_dp, build_mcu
+from xreal.air2 import build_beam_cover_handoff, build_dp, build_hub_video_retry, build_mcu
 
 
 FIRMWARE = Path(__file__).resolve().parents[3] / "firmware" / "air2"
@@ -24,22 +24,11 @@ USB_ENABLED = 0x2000025B
 END = 0x24000
 
 
-class AudioTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.stock = (FIRMWARE / "09.1.00.180_20240507.bin").read_bytes()
-        build_mcu.verify_stock(cls.stock)
-        cls.image = build_mcu.build(cls.stock)
-        build_mcu.verify_output(cls.stock, cls.image)
-        cls.dp_first = build_mcu.build_dp_first(cls.image)
-        cls.immediate = build_mcu.build_dp_first(cls.image, immediate=True)
+STOCK_AVAILABLE = all((FIRMWARE / name).is_file() for name in ("09.1.00.180_20240507.bin", "1140"))
+needs_stock = unittest.skipUnless(STOCK_AVAILABLE, "requires private Air 2 stock MCU and DP firmware")
 
-        timed_trace = build_mcu.build_timed_audio_trace(cls.immediate)
-        bridge_trace = build_mcu.build_bridge_audio_trace(timed_trace)
-        cls.audio_route_buttons_v2 = build_mcu.build_audio_route_buttons(bridge_trace)
-        cls.beam_mcu, cls.beam_dp = build_beam_cover_handoff.build_pair(
-            cls.stock, (FIRMWARE / "1140").read_bytes())
 
+class ThumbTestCase(unittest.TestCase):
     def setUp(self):
         # Addresses in the trace are container offsets. All executed calls are PC-relative.
         self.cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
@@ -63,10 +52,28 @@ class AudioTests(unittest.TestCase):
             cpu.reg_write(UC_ARM_REG_R0, self.stubs[addr]())
             cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    def run_code(self, start, stop=END):
+    def run_code(self, start, stop=END, *, count=500):
         self.cpu.reg_write(UC_ARM_REG_LR, END | 1)
-        self.cpu.emu_start(start | 1, stop, count=500)
+        self.cpu.emu_start(start | 1, stop, count=count)
         self.assertEqual(self.cpu.reg_read(UC_ARM_REG_PC), stop)
+
+
+@needs_stock
+class AudioTests(ThumbTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.stock = (FIRMWARE / "09.1.00.180_20240507.bin").read_bytes()
+        build_mcu.verify_stock(cls.stock)
+        cls.image = build_mcu.build(cls.stock)
+        build_mcu.verify_output(cls.stock, cls.image)
+        cls.dp_first = build_mcu.build_dp_first(cls.image)
+        cls.immediate = build_mcu.build_dp_first(cls.image, immediate=True)
+
+        timed_trace = build_mcu.build_timed_audio_trace(cls.immediate)
+        bridge_trace = build_mcu.build_bridge_audio_trace(timed_trace)
+        cls.audio_route_buttons_v2 = build_mcu.build_audio_route_buttons(bridge_trace)
+        cls.beam_mcu, cls.beam_dp = build_beam_cover_handoff.build_pair(
+            cls.stock, (FIRMWARE / "1140").read_bytes())
 
     def test_addressed_host_and_cold_reconnect(self):
         self.cpu.mem_write(ADDRESS, struct.pack("<I", 7))
@@ -205,6 +212,44 @@ class AudioTests(unittest.TestCase):
         self.run_code(0x1DFC0)
         self.assertEqual(self.byte(length), 5)
         self.assertEqual(bytes(self.cpu.mem_read(packet, 5)), b"BHA1\x01")
+
+    def test_dp_startup_usb_hold_and_return_with_hub_recovery(self):
+        image = build_hub_video_retry.build(self.beam_mcu)
+        for cached_dp in (0, 1):
+            self.setup_route_buttons(image)
+            self.cpu.ctl_remove_cache(0, len(image))
+            self.stubs[0x13B2C] = self.stubs[0xB10C] = lambda: 0
+            self.run_code(0x1161A, 0x1161E)
+            self.cpu.mem_write(BRIDGE_STATE, bytes(8))
+            # A zero simulates a bridge refresh losing the cached DP route.
+            self.cpu.mem_write(BRIDGE_STATE + 2, bytes([cached_dp]))
+            self.cpu.mem_write(SESSION, b"\xa7")
+            self.cpu.mem_write(0x2001C4F8, b"\x01")
+            self.calls.clear()
+            self.poll_buttons(1000, 2, False)
+            self.poll_buttons(4999, 2, False)
+            self.assertNotIn(0x12648, [a for a, _ in self.calls])
+            self.poll_buttons(5000, 2, False)
+            self.poll_buttons(5100, 3, False)
+            self.assertEqual(self.byte(SESSION), 0xA9)
+            self.assertEqual(self.byte(BRIDGE_STATE + 2), 0)
+            self.assertEqual(self.byte(BRIDGE_STATE + 7), 0)
+            self.assertEqual([a for a, _ in self.calls if a in (0x1EA4, 0x8618, 0x12648)],
+                             [0x1EA4, 0x8618, 0x12648])
+            self.cpu.mem_write(USB_ENABLED, b"\x01")
+            self.cpu.mem_write(USB_CONTROL, b"\x90")
+            self.run_code(0x1E016, 0x1E01A)
+            self.assertEqual(self.byte(0x2001C4F8), 3)  # manual choice canceled recovery
+            self.send_cover_ack()
+            self.poll_buttons(5200, 3, False)
+            self.poll_buttons(6000, 1, False)
+            self.poll_buttons(10000, 1, False)
+            self.assertEqual(self.byte(USB_ENABLED), 1)
+            self.poll_buttons(13000, 3, False)  # reverse handoff timeout
+            self.assertEqual(self.byte(BRIDGE_STATE + 2), 1)
+            self.assertEqual(self.byte(USB_ENABLED), 0)
+            self.run_code(0x1E016, 0x1E01A)
+            self.assertEqual(self.byte(0x2001C4F8), 3)
 
     def test_usb_to_dp_cover_handoff_waits_for_the_current_ack_or_timeout(self):
         image = self.beam_mcu

@@ -1,5 +1,58 @@
 # Air 2 Pro DP-first audio
 
+## HVR3 reconnect v1
+
+This experimental MCU is for the **Air 2 Pro** with the Beam audio-switching DP 1140 image. It starts with DisplayPort audio and saved volume, leaving USB off. Hold **Brightness +** for four seconds to restore USB audio and control. Hold **Brightness −** for four seconds to return to DP. Switching to USB ends automatic recovery until the glasses lose power. A powered hub can keep them running across source changes.
+
+### Build and verify offline
+
+Follow the [Windows environment setup](motorola-audio.md#windows-build-and-offline-verification) and keep the [official inputs](../../../firmware/README.md) for recovery. Run the commands below from the repository root with an empty output directory. The Beam builder supplies the DP image and a parent MCU. The reconnect builder turns that parent into the v1 MCU. Install the v1 MCU with the Beam DP image.
+
+```powershell
+$p = '.\.venv\Scripts\python.exe'
+$out = 'build/hvr3'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+& $p -m xreal.air2.build_beam_cover_handoff --mcu-stock firmware/air2/09.1.00.180_20240507.bin --dp-stock firmware/air2/1140 --out-dir $out
+$parent = Join-Path $out 'air2-pro-mcu-beam-cover-handoff-both-ways.bin'
+$dp = Join-Path $out 'air2-pro-dp-beam-audio-switch.bin'
+$image = Join-Path $out 'air2-pro-mcu-dp-first-hvr3-reconnect.bin'
+& $p -m xreal.air2.build_hub_video_retry --mcu $parent --out $image
+& $p -m xreal.air2.build_hub_video_retry --mcu $parent --verify $image
+& $p xreal/mcu_flash.py --image $image --verify-only
+```
+
+| File | SHA-256 |
+|---|---|
+| HVR3 reconnect v1 MCU | `B1738795007F553B1A5EACC916823B672BFDCAAC3436DC1EB77B9AA289B33738` |
+| Beam DP 1140 | `562BEFE8493229E6D57B31A601BF1AEAE4EA19095B7D53B29AFBF0A9AC4CE2F5` |
+
+### Install, identify and roll back
+
+1. Connect one Air 2 Pro directly to a PC over USB data and select USB audio. The two test pairs shared a USB serial. Check each pair separately.
+2. Run `& $p xreal/dp_flash.py --image $dp` and `& $p xreal/mcu_flash.py --image $image` without writing. Stop if the model, APP PID `0x0432` or either hash differs.
+3. If installing the Beam DP image, add `--flash` to the DP command first and wait for its post-check. If you already installed this exact Beam DP image, leave it in place. The version string `1140` alone cannot identify the patch.
+4. Run `& $p xreal/mcu_flash.py --image $image --flash`. After FINISH and JUMP_TO_APP the picture can return before USB. Keep the cable connected and hold **Brightness +** for four seconds to let the updater check the running application. If the post-check times out, restore USB and read the status before considering another write.
+5. Run `& $p -m xreal.air2.hub_video_status`. Look for **HVR3 reconnect v1**. The read-only command checks the thirteenth byte of diagnostic page 7 for `01`. The MCU version stays at `09.1.00.180_20240507`. Power loss clears the saved sample.
+6. To return to the [earlier Beam build](#beam-audio-switching), restore USB, dry-run the MCU flasher with `--image $parent` and verify the Beam MCU hash below before adding `--flash`. The DP image is unchanged. If only BOOT is available, use [stock recovery](#future-updates-and-rollback).
+
+### What the retry covers
+
+After a healthy link, the MCU checks at most once a second in automatic 2D DP mode. During complete signal loss it saves the retry. Three identical stalled training samples within six seconds trigger one retrain request. The bridge must report `E086=00/02`, `E088=03`, `E089=02` and `E090=04` with matching audio route and retrain state. A changed sample or read error breaks the sequence. After a write attempt, successful or failed, a healthy sample must rearm the retry.
+
+On December 15, 2026, both Air 2 Pro pairs showed a picture before USB and reported the v1 marker after a Brightness + hold. All 39 USB control reads on the first pair and 13 on the second passed. Both single-pair reconnects restored video.
+
+Both pairs ran v1 on a powered VITURE hub for these three trials.
+
+| Picture before the Beam source disconnect | Disconnect | Result |
+|---|---|---|
+| Both dark | 4.3 s | One picture returned |
+| One dark | 17.4 s | The same pair stayed dark |
+| Both stable | 15.1 s | Both returned automatically |
+
+The Beam reported 1080p60 on all three attempts. The hub hid the glasses' control interfaces, so these trials cannot establish whether either MCU requested a retrain. A link that stays disconnected or appears healthy during a blackout will not trigger this reconnect check.
+
+## Earlier DP-first variants
+
 These experimental MCU builds target the Air 2 Pro with the kit's patched Air 2-family DP 1140 image. Both request DP audio once per MCU power-up. On an addressed USB host, the immediate variant requests the switch on the first poll and the delayed variant waits about five seconds. Actual startup and display retraining times depend on the host.
 
 Only the Air 2 Pro has been tested with DP-first. The flasher rejects both variants on the standard Air 2 even though it shares the Pro’s stock firmware. The original Air needs a separate port for direct USB hosts. [Model compatibility](../../../docs/README.md)

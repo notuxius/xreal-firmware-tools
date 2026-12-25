@@ -45,12 +45,12 @@ An offline check of the stock `09.1.00.180_20240507` MCU and the immediate DP-fi
 
 ## Windows build and offline verification
 
-From the cloned repository root in PowerShell, use Python 3.13. Keep the exact official files at the two input paths below and keep a separate original copy. The image builders use the standard library. The tests additionally use Unicorn to execute the Thumb instructions under test. These commands build and inspect only the **existing published pair**.
+From the cloned repository root in PowerShell, use Python 3.13. Keep the exact official files at the two input paths below and keep a separate original copy. The image builders use the standard library. The tests use Unicorn to execute Thumb instructions and Keystone to compare the HVR3 assembly with the builder. These commands build and inspect only the **existing published pair**.
 
 ```powershell
 py -3.13 -m venv .venv
 $python = '.\.venv\Scripts\python.exe'
-& $python -m pip install hidapi==0.15.0 unicorn==2.1.4
+& $python -m pip install hidapi==0.15.0 unicorn==2.1.4 keystone-engine==0.9.2
 & $python xreal/air2/build_mcu.py --src firmware/air2/09.1.00.180_20240507.bin --out air2-mcu.bin
 & $python xreal/air2/build_dp.py --src firmware/air2/1140 --out air2-dp.bin
 & $python xreal/air2/build_mcu.py --src firmware/air2/09.1.00.180_20240507.bin --verify air2-mcu.bin

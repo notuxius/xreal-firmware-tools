@@ -18,27 +18,37 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: Install the HID library
-        run: python -m pip install -r requirements.txt
+      - name: Install HID, emulator and assembler dependencies
+        run: python -m pip install -r requirements.txt unicorn==2.1.4 keystone-engine==0.9.2
       - name: Verify Windows device names are ignored
         run: git check-ignore --no-index -- nul NUL xreal/nul
       - name: Check MCU transfer plans
         run: python -m xreal.mcu_flash --self-test
       - name: Check DisplayPort transfer plans
         run: python -m xreal.dp_flash --self-test
-      - name: Check Windows audio setup and rollback with a disposable registry key
+      - name: Check display mode guards
+        run: python -m xreal.display --self-test
+      - name: Run PowerShell tests
         shell: powershell
-        run: ./xreal/air2/tests/test_windows_audio.ps1
-      - name: Run Air 2 regressions when the private stock images are available
+        run: |
+          $tests = @(git ls-files '*/tests/test*.ps1')
+          if (-not $tests) { throw 'No PowerShell tests found' }
+          foreach ($test in $tests) {
+            Write-Host "Running $test"
+            & "./$test"
+          }
+      - name: Discover Python tests and emulate HVR3 reconnect
         run: |
           $required = 'firmware/air2/09.1.00.180_20240507.bin', 'firmware/air2/1140'
           $missing = @($required | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
           if ($missing.Count) {
-            $message = "Air 2 Python tests skipped. Missing private stock firmware: $($missing -join ', ')"
+            $message = "Tests requiring private Air 2 firmware will be skipped. Missing $($missing -join ', ')"
             Write-Warning $message
             $message >> $env:GITHUB_STEP_SUMMARY
-            return
           }
-          python -m pip install unicorn==2.1.4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m unittest discover -s xreal/air2/tests -v
+          $suites = @(git ls-files '*/tests/test*.py' | Split-Path -Parent | Sort-Object -Unique)
+          if (-not $suites) { throw 'No Python tests found' }
+          foreach ($suite in $suites) {
+            python -m unittest discover -s $suite -v
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }

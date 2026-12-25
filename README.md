@@ -4,6 +4,12 @@ Unofficial firmware builders, flashers, and display and audio diagnostics for XR
 
 *[日本語版はこちら / Japanese version](README.ja.md)*
 
+## Air 2 Pro · HVR3 reconnect v1
+
+[Build, verify and install HVR3 reconnect v1](xreal/air2/docs/dp-first.md#hvr3-reconnect-v1) with the Beam DP 1140 image. This opt-in MCU starts in DisplayPort audio with USB off. It can request one retrain when a 2D video link stalls after a source reconnect. Hold **Brightness +** for four seconds to restore USB control or **Brightness −** for four seconds to return to DP audio.
+
+Both test pairs recovered after a 15-second disconnect from a working picture on a powered VITURE hub. During an existing blackout, two reconnects left one pair dark. Recovery remains experimental. The release contains source only and requires your own official firmware.
+
 ## DP-first audio (experimental)
 
 This fork adds an option to switch the glasses to **DisplayPort audio automatically after power-up**. On a direct USB connection, `--dp-first-immediate` requests the switch as soon as the host assigns a USB address and the MCU next checks the route. Choose `--dp-first` to give USB about five seconds first. Both builds use the kit’s patched Air 2-family DP 1140 image.
