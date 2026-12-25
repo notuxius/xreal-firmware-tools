@@ -14,7 +14,7 @@ Both test pairs recovered after a 15-second disconnect from a working picture on
 
 This fork adds an option to switch the glasses to **DisplayPort audio automatically after power-up**. On a direct USB connection, `--dp-first-immediate` requests the switch as soon as the host assigns a USB address and the MCU next checks the route. Choose `--dp-first` to give USB about five seconds first. Both builds use the kit’s patched Air 2-family DP 1140 image.
 
-On the original XREAL Beam, [Beam Audio Keepalive](https://github.com/notuxius/beam-audio-keepalive) keeps the DisplayPort audio output open between plays while the glasses are connected.
+On the original XREAL Beam, [XREAL Beam Audio Keepalive](https://github.com/notuxius/xreal-beam-audio-keepalive) keeps the DisplayPort audio output open between plays while the glasses are connected.
 
 ### Model compatibility
 
